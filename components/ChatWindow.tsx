@@ -13,7 +13,7 @@ import { extractTurnWrittenFiles, type WrittenFile } from "@/lib/turn-written-fi
 import { getFinalAnswerViews, keepWrittenFiles, type FinalAnswerViews } from "@/lib/turn-views";
 import { formatTurnDuration, getTurnDurationMs } from "@/lib/turn-duration";
 import { dropMentionText, splitDroppedItems, uploadFiles, type DroppedItem } from "@/lib/file-upload-client";
-import { MessageView } from "./MessageView";
+import { MessageView, replaceUserMessageText } from "./MessageView";
 import { MarkdownBody } from "./MarkdownBody";
 import { ChatInput, getUserMessageDraftImages, getUserMessageText, type ChatInputHandle } from "./ChatInput";
 import { DirectoryPicker } from "./DirectoryPicker";
@@ -40,6 +40,7 @@ import type { SettingsSection } from "@/lib/settings-navigation";
 import { getTranscriptNotices, summarizeCacheMisses, type CacheMissSummary } from "@/lib/transcript-notices";
 import type { Locale } from "@/lib/i18n/types";
 import { formatMoney } from "@/lib/money";
+import { stripSteerPrefix } from "@/lib/steer-prompt";
 import { cacheMissSummaryText, TRANSCRIPT_NOTICE_WARNING_COLOR, TranscriptNoticeLines } from "@/components/TranscriptNotices";
 import { findChatScrollAnchor, type ChatScrollPosition } from "@/lib/chat-scroll-position";
 import { claimDoneChime, DONE_CHIME_SAME_EVENT_MS } from "@/lib/done-chime";
@@ -349,9 +350,17 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
   const getStreamingMessage = useCallback(() => streamingStore.getState().streamingMessage, [streamingStore]);
   const sessionBusy = agentRunning || bashRunning;
   // The new session starts with the forked message in its composer, ready to send again or change.
+  // A steer's text is in the transcript under "BTW:" and comes back without it (lib/steer-prompt.ts).
   const forkFromMessage = useCallback((entryId: string, message: UserMessage) => {
-    void handleFork(entryId, { value: getUserMessageText(message), images: getUserMessageDraftImages(message) });
+    void handleFork(entryId, { value: stripSteerPrefix(getUserMessageText(message)), images: getUserMessageDraftImages(message) });
   }, [handleFork]);
+
+  // Edit from here: the message's text in the composer, without a steer's introduction.
+  const editFromMessage = useCallback((message: UserMessage, entryId: string) => {
+    const text = getUserMessageText(message);
+    const typed = stripSteerPrefix(text);
+    handleEditContent(typed === text ? message : replaceUserMessageText(message, typed), entryId);
+  }, [handleEditContent]);
   // While this session's run is under way its chime may come with the phone
   // locked, where a suspended context cannot start again (#1157).
   useEffect(() => {
@@ -1101,7 +1110,7 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
                     onFork={bashRunning || isNew ? undefined : forkFromMessage}
                     forkEntryId={liveEntryId}
                     forking={forkingEntryId === (entryIds[idx] ?? liveEntryId)}
-                    onEditContent={sessionBusy ? undefined : handleEditContent}
+                    onEditContent={sessionBusy ? undefined : editFromMessage}
                     onCancelEdit={cancelEdit}
                     isEditing={editEntryId === entryIds[idx]}
                     showTimestamp={showTimestamp}

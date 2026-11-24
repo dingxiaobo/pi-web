@@ -29,7 +29,7 @@ import {
 import { clearDraft, getDraft, holdStoredDraft, parkedNewSessionDraftKey, rekeyDraft, restoreDraftSubmission, setDraft, type ChatDraft } from "@/lib/draft-store";
 import { getPreferredToolPreset, setPreferredToolPreset } from "@/lib/tool-preset-preference";
 import { CONFIGURED_TOOL_PRESET, getPresetFromToolNames, getToolNamesForPreset, type ToolEntry, type ToolPreset } from "@/lib/tool-presets";
-import { steerPromptText } from "@/lib/steer-prompt";
+import { steerPromptText, stripSteerPrefix } from "@/lib/steer-prompt";
 import type { SessionStatsInfo } from "@/lib/pi-types";
 import { mergeSessionStats, type SessionFileStats } from "@/lib/session-stats";
 import { formatSessionSummary } from "@/lib/session-stats-format";
@@ -2614,7 +2614,11 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
 
   /** Recall's and Stop's queued texts, and the images of prompts parked behind a compaction, back in the composer. */
   const restoreRecalledPrompts = useCallback((recalled: RecalledPrompts | null | undefined) => {
-    const text = [...(recalled?.steering ?? []), ...(recalled?.followUp ?? [])].join("\n\n");
+    // A steer went out under "BTW:" (lib/steer-prompt.ts) and comes back without it.
+    const text = [
+      ...(recalled?.steering ?? []).map(stripSteerPrefix),
+      ...(recalled?.followUp ?? []),
+    ].join("\n\n");
     if (recalled?.images?.length) restoreSubmission(text, recalled.images, composerDraftKey);
     else if (text) opts.chatInputRef?.current?.prependText(text);
   }, [composerDraftKey, opts.chatInputRef, restoreSubmission]);

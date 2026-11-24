@@ -365,6 +365,9 @@ function UserMessageView({ message, cwd, onOpenFile, entryId, onFork, forkEntryI
   const [hovered, setHovered] = useState(false);
   const [copied, setCopied] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  // New session copies the session from here; one click is too easy to make by
+  // accident on a hover row, so it asks first (the row becomes the question).
+  const [confirmFork, setConfirmFork] = useState(false);
 
   // Session files can hold `\r\n` or lone `\r` line endings (#680). Chrome renders
   // a lone `\r` as a space even in the pre-wrap command-args and raw-text views.
@@ -530,10 +533,58 @@ function UserMessageView({ message, cwd, onOpenFile, entryId, onFork, forkEntryI
 
       {/* Bottom row: action buttons + timestamp */}
       {(time || canFork || canEdit || true) && (
-        <div style={{
-          display: "flex", alignItems: "center", justifyContent: "flex-end",
-          gap: 6, marginTop: 3,
-        }}>
+        <div
+          onKeyDown={(event) => {
+            // Escape answers the question with no, as a dialog would.
+            if (!confirmFork || event.key !== "Escape" || event.nativeEvent.isComposing) return;
+            event.stopPropagation();
+            setConfirmFork(false);
+          }}
+          style={{
+            display: "flex", alignItems: "center", justifyContent: "flex-end",
+            gap: 6, marginTop: 3,
+          }}
+        >
+          {confirmFork && canFork ? (
+            // The question replaces the actions: a second click on New session
+            // (or on Edit beside it) can no longer start the copy by accident.
+            <div style={{ display: "flex", alignItems: "center", gap: 6, opacity: 1 }}>
+              <span style={{ fontSize: 11, color: "var(--text-muted)" }}>{t("i18n.newSessionConfirm")}</span>
+              <button
+                type="button"
+                onClick={() => { setConfirmFork(false); onFork!(forkEntryId!, editTarget); }}
+                style={{
+                  display: "flex", alignItems: "center",
+                  padding: "3px 9px", height: 22,
+                  background: "var(--accent)", border: "none",
+                  borderRadius: 5,
+                  color: "var(--accent-contrast)",
+                  cursor: "pointer",
+                  fontSize: 11, fontWeight: 500,
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {t("i18n.newSessionConfirmButton")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmFork(false)}
+                style={{
+                  display: "flex", alignItems: "center",
+                  padding: "3px 9px", height: 22,
+                  background: "none", border: "1px solid var(--border)",
+                  borderRadius: 5,
+                  color: "var(--text-muted)",
+                  cursor: "pointer",
+                  fontSize: 11, fontWeight: 400,
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {t("i18n.cancel")}
+              </button>
+            </div>
+          ) : (
+          <>
           <div style={{
             display: "flex", gap: 3,
             opacity: hovered ? 1 : 0,
@@ -627,7 +678,7 @@ function UserMessageView({ message, cwd, onOpenFile, entryId, onFork, forkEntryI
               )}
               {canFork && (
                 <button
-                  onClick={() => { onFork!(forkEntryId!, editTarget); }}
+                  onClick={() => setConfirmFork(true)}
                   disabled={forking}
                    title={forking ? t("i18n.creatingSession") : t("i18n.newSessionTitle")}
                   style={{
@@ -656,6 +707,8 @@ function UserMessageView({ message, cwd, onOpenFile, entryId, onFork, forkEntryI
             </div>
           )}
           {time && <span style={{ fontSize: 10, color: "var(--text-dim)" }}>{time}</span>}
+          </>
+          )}
         </div>
       )}
     </div>

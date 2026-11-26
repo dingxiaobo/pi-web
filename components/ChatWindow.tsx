@@ -326,6 +326,8 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
     savedDefaultThinkingLevel,
     agentPhase,
     isNew,
+    followupSuggestion,
+    clearFollowupSuggestion,
     editEntryId,
     showScrollToBottom,
     sessionIdRef, scrollContainerRef,
@@ -922,6 +924,8 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
       compactError={compactError}
       onDismissCompactError={dismissCompactError}
       compactResult={compactResult}
+      followupSuggestion={followupSuggestion}
+      onFollowupSuggestionDismiss={clearFollowupSuggestion}
       toolPreset={toolPreset}
       onToolPresetChange={(session && !isHiddenRelation(session.relation)) || isNew ? handleToolPresetChange : undefined}
       thinkingLevel={thinkingLevel}

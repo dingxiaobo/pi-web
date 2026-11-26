@@ -113,6 +113,18 @@ Text is cached per session while its file's size and mtime stay put and the list
 
 A side chat's hit never picks it as the main chat (ADR 0007): `sideChatHit()` (`lib/session-search-hit.ts`) gives its parent, its own title and the numbered tab label, and `handleSelectSideChat` in `components/AppShell.tsx` opens the parent chat with that tab, as the Agents switcher's tab button shows it. The tab takes the way a `/side` fork's does (`openSideChatTab()`): into the panel while the main chat shows that family, else into the parent's saved tabs (`appendSideTab`), which the side-tab restore applies as the parent arrives. That restore keeps one tab per side chat and only listed sessions, so a tab the parent already keeps is shown in its place, and a hit the page's list does not hold yet (the search read a newer one) is listed at once. A side chat an Agents row already put in the main chat is a hit like any other (`SessionSearch`): a tab of the session on screen would be closed again. The row names the parent under the side chat's own title; an untitled side chat is numbered among its parent's side chats, as in the Agents switcher. The tab opens where a side tab always does, not scrolled to the hit: only the main chat takes a search target.
 
+## Follow-up suggestions
+
+Settings › General › Chat › Follow-up suggestions (off by default, `followupSuggestion` in `pi-web-settings.json`): once a turn has finished, the empty composer shows what the user is most likely to type next. When it happens:
+
+- `agent_settled` with a run that just ended, not `aborted` and with no `subagentsActive` — the same point the completion chime uses, so a stopped or still-delegating turn gets no guess.
+- Only while someone is looking (`isPageAttended()`, `lib/user-attention.ts`): the guess costs one model request, and a tab nobody watches has nobody to show it to.
+- At least two finished replies (`MIN_ASSISTANT_TURNS`), and the setting on. `POST /api/agent/[id]/suggestion` answers only a session the server already holds (never starts a wrapper for a guess), and 409 once a new run started, so an answer for a stale turn is dropped.
+
+The request is a title's shape (`lib/session-title.ts`): one short system prompt, the transcript as plain text — the newest turns, bounded to 4000 characters from the end, since a suggestion only needs where the conversation is now — `cacheRetention: "none"`, thinking off, and a 45 s abort. `filterSuggestion()` is the guardrail, because its output goes straight into an input box: escapes are stripped, then anything that is not the user's own one-line voice is dropped rather than repaired (error echoes, bracketed meta, AI framing, `Suggestion:` labels, a second sentence, "none", and anything over `SUGGESTION_MAX_LENGTH`).
+
+The composer shows it as the empty box's placeholder (a `<textarea>` cannot render ghost text; the empty box keeps one row, so a longer guess would be cut off). Tab and → fill it in and drop it; any typing drops it too, as does a send, a new run, or the guess's own timeout. Nothing is sent automatically.
+
 ## Streaming token rate
 The streaming reply's `t/s` counts estimated tokens from when its first ones showed. That start lives in `lib/stream-token-rate.ts`, keyed by the reply (provider, model and request `timestamp`), not in `MessageView`: switching sessions remounts the chat, and a start taken at the remount divided every token streamed so far by a fraction of a second. A reply joined with no record (a reload) counts only the tokens that follow.
 

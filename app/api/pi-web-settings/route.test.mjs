@@ -58,21 +58,32 @@ test("PUT stores one setting at a time and answers all of them", async () => {
     enterSendMode: "ctrlEnter",
   });
   assert.deepEqual(await okSettings(await put({ thinkingExpandedDefault: true, quoteSelection: true })), {
+    ...DEFAULT_PI_WEB_SETTINGS,
     thinkingExpandedDefault: true,
     quoteSelection: true,
     enterSendMode: "ctrlEnter",
   });
   // One file for the whole server: the next GET sees it, no browser state involved.
   assert.deepEqual(await okSettings(await GET()), {
+    ...DEFAULT_PI_WEB_SETTINGS,
     thinkingExpandedDefault: true,
     quoteSelection: true,
     enterSendMode: "ctrlEnter",
+  });
+  // A default-valued setting leaves no trace in the file.
+  assert.deepEqual(await okSettings(await put({ followupSuggestion: true })), {
+    ...DEFAULT_PI_WEB_SETTINGS,
+    thinkingExpandedDefault: true,
+    quoteSelection: true,
+    enterSendMode: "ctrlEnter",
+    followupSuggestion: true,
   });
   assert.deepEqual(JSON.parse(await readFile(settingsPath, "utf8")), {
     version: 1,
     thinkingExpandedDefault: true,
     quoteSelection: true,
     enterSendMode: "ctrlEnter",
+    followupSuggestion: true,
   });
 });
 

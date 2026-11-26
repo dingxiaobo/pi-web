@@ -85,6 +85,8 @@ function GeneralSettings({ sessionId, onSessionReloaded, quoteSelectionEnabled, 
   const { preference, setThemePreference } = useTheme();
   const { width: chatContentWidth, setWidth: setChatContentWidth, fontSize, setFontSize } = useChatAppearance();
   const enterSendMode = usePiWebSetting("enterSendMode");
+  const followupSuggestion = usePiWebSetting("followupSuggestion");
+  const setFollowupSuggestion = (enabled: boolean) => { void setPiWebSetting("followupSuggestion", enabled); };
   const thinkingExpanded = usePiWebSetting("thinkingExpandedDefault");
   const piWebSettingsError = usePiWebSettingsError();
   const filesPlacement = useFilesPlacement();
@@ -361,6 +363,14 @@ function GeneralSettings({ sessionId, onSessionReloaded, quoteSelectionEnabled, 
               checked={quoteSelectionEnabled}
               label={t("settings.quoteSelection")}
               onChange={onQuoteSelectionChange}
+            />
+          </div>
+          <div className="settings-chat-option settings-chat-switch-option">
+            <span>{t("settings.followupSuggestion")}</span>
+            <ConfigSwitch
+              checked={followupSuggestion}
+              label={t("settings.followupSuggestion")}
+              onChange={(enabled) => setFollowupSuggestion(enabled)}
             />
           </div>
           <div className="settings-chat-option settings-chat-switch-option" role="radiogroup" aria-label={t("settings.enterSendMode")}>

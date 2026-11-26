@@ -49,6 +49,7 @@ function setup(messages) {
     // The fork's TTFT clock (firstTokenStartedAtRef) starts with the run.
     firstTokenStartedAtRef: { current: null },
     setFirstTokenStartedAt() {},
+    clearFollowupSuggestion() {}, requestFollowupSuggestion() {},
   };
   const script = cases("user_message_entry", "message_end");
   const run = (event) => script.runInNewContext({ ...scope, event });

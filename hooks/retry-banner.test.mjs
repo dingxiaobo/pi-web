@@ -28,6 +28,7 @@ function setup() {
     setRetryInfo: (value) => { banner.current = value; },
     cancelEventStreamGrace() {}, setAgentRunning() {}, setAgentPhase() {}, dispatch() {}, markPromptLanded() {},
     firstTokenStartedAtRef: { current: null }, setFirstTokenStartedAt() {},
+    clearFollowupSuggestion() {}, requestFollowupSuggestion() {},
     setIsCompacting() {}, setCompactError() {}, setCompactResult() {}, readCompactResult() {}, loadSession() {},
   });
   return { handle: handler.runInContext(context), banner };

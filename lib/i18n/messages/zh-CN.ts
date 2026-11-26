@@ -55,6 +55,7 @@ export const zhCNLocale: LocalePlugin = {
     "settings.enterSendModeEnter": "Enter",
     "settings.enterSendModeCtrlEnter": "Ctrl/Cmd+Enter",
     "settings.quoteSelection": "选中文字时显示操作浮窗",
+    "settings.followupSuggestion": "后续建议",
     "settings.webSettingsSaveFailed": "保存失败：{error}",
     "settings.sidebar": "侧边栏",
     "settings.filesPlacement": "文件浏览器",

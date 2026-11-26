@@ -30,6 +30,8 @@ import { clearDraft, getDraft, holdStoredDraft, parkedNewSessionDraftKey, rekeyD
 import { getPreferredToolPreset, setPreferredToolPreset } from "@/lib/tool-preset-preference";
 import { CONFIGURED_TOOL_PRESET, getPresetFromToolNames, getToolNamesForPreset, type ToolEntry, type ToolPreset } from "@/lib/tool-presets";
 import { steerPromptText, stripSteerPrefix } from "@/lib/steer-prompt";
+import { isPageAttended } from "@/lib/user-attention";
+import { getPiWebSettingsSnapshot } from "@/lib/pi-web-settings-store";
 import type { SessionStatsInfo } from "@/lib/pi-types";
 import { mergeSessionStats, type SessionFileStats } from "@/lib/session-stats";
 import { formatSessionSummary } from "@/lib/session-stats-format";
@@ -579,6 +581,11 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   const [extensionStatuses, setExtensionStatuses] = useState<ExtensionStatusItem[]>([]);
   const [extensionWidgets, setExtensionWidgets] = useState<ExtensionWidgetItem[]>([]);
   const [queuedMessages, setQueuedMessages] = useState<QueuedMessages>({ steering: [], followUp: [] });
+  // What the user is most likely to type next (Settings › General › Chat ›
+  // Follow-up suggestions): the empty composer shows it as its placeholder.
+  const [followupSuggestion, setFollowupSuggestion] = useState<string | null>(null);
+  // Answers an older turn, or one whose run was replaced, are dropped.
+  const followupSuggestionRequestRef = useRef(0);
 
   const eventConnectionRef = useRef<AgentEventConnection | null>(null);
   const eventStreamGraceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1965,6 +1972,37 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     onError: (error) => console.error("Failed to read a message sent while idle:", error),
   });
 
+  /**
+   * Ask for the next thing the user might type (Settings › General › Chat ›
+   * Follow-up suggestions). Asked once per finished turn, and only while
+   * someone is looking at the page: the guess costs a model request, and a tab
+   * nobody watches has nobody to show it to. `turn` is the run that just ended;
+   * an answer that arrives after another run started, or after the user typed,
+   * is dropped, as is one for a session this view left.
+   */
+  const requestFollowupSuggestion = useCallback((sid: string) => {
+    if (!getPiWebSettingsSnapshot().followupSuggestion) return;
+    if (!isPageAttended()) return;
+    const request = ++followupSuggestionRequestRef.current;
+    setFollowupSuggestion(null);
+    void fetch(`/api/agent/${encodeURIComponent(sid)}/suggestion`, { method: "POST" })
+      .then((res) => (res.ok ? res.json() as Promise<{ suggestion?: string | null }> : null))
+      .then((data) => {
+        if (!data || request !== followupSuggestionRequestRef.current) return;
+        if (!sessionHookMountedRef.current || sessionIdRef.current !== sid) return;
+        setFollowupSuggestion(typeof data.suggestion === "string" ? data.suggestion : null);
+      })
+      .catch(() => {
+        // An extra, never noticed: the composer keeps its own placeholder.
+      });
+  }, []);
+
+  /** Forgets the current suggestion: a send, a new run, or the user typing over it. */
+  const clearFollowupSuggestion = useCallback(() => {
+    followupSuggestionRequestRef.current += 1;
+    setFollowupSuggestion((current) => (current === null ? current : null));
+  }, []);
+
   const handleAgentEvent = useCallback((event: AgentEvent) => {
     if (endedSessionRef.current) return;
     // TTFT (this fork): the prompt's start to the first token of the reply.
@@ -2017,6 +2055,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       }
       case "agent_start":
         markPromptLanded();
+        clearFollowupSuggestion();
         cancelEventStreamGrace();
         sdkAgentActiveRef.current = true;
         agentRunningRef.current = true;
@@ -2073,7 +2112,12 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
           scheduleEventStreamClose(sid);
         }
         if (wasRunning) {
-          onAgentEnd?.({ aborted: event.aborted === true, ...(event.subagentsActive === true ? { subagentsActive: true } : {}) });
+          const aborted = event.aborted === true;
+          const subagentsActive = event.subagentsActive === true;
+          onAgentEnd?.({ aborted, ...(subagentsActive ? { subagentsActive } : {}) });
+          // The turn is over and nothing is still working: guess the next one.
+          // A stopped or handed-over run gets no guess, as pi's TUI writes none.
+          if (sid && !aborted && !subagentsActive) requestFollowupSuggestion(sid);
         }
         break;
       }
@@ -2371,7 +2415,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         setExtensionDialogs((queue) => removeExtensionUiRequest(queue, event.id as string));
         break;
     }
-  }, [addNotice, applyLiveUsage, opts.chatInputRef, cancelEventStreamGrace, dispatch, handleExtensionUiRequest, loadSession, markPromptLanded, notifyPromptStage, onAgentEnd, onSessionEnded, onToolEnd, refreshContextUsage, scheduleEventStreamClose, scrollToBottom, settleUiStage, syncLiveModel]);
+  }, [addNotice, applyLiveUsage, opts.chatInputRef, cancelEventStreamGrace, clearFollowupSuggestion, requestFollowupSuggestion, dispatch, handleExtensionUiRequest, loadSession, markPromptLanded, notifyPromptStage, onAgentEnd, onSessionEnded, onToolEnd, refreshContextUsage, scheduleEventStreamClose, scrollToBottom, settleUiStage, syncLiveModel]);
   handleAgentEventRef.current = handleAgentEvent;
 
   const handleSend = useCallback(async (message: string, images?: AttachedImage[]) => {
@@ -2412,6 +2456,8 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     const promptRunId = promptRunIdRef.current + 1;
     cancelEventStreamGrace();
     rpcPromptPendingRef.current = true;
+    // The user wrote their own next message: this turn's guess is not it.
+    clearFollowupSuggestion();
 
     const imageBlocks = images?.map((img) => ({ type: "image" as const, source: { type: "base64" as const, media_type: img.mimeType, data: img.data } }));
     const userMsg: AgentMessage = {
@@ -2551,7 +2597,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       setAgentPhase(null);
       dispatch({ type: "end" });
     }
-  }, [isNew, newSessionCwd, newSessionModel, session, ensureNewSession, ensureEventsConnected, promoteNewSession, waitForPromptSettlement, addNotice, releaseUnconfirmedSend, cancelEventStreamGrace, closeEvents, composerDraftKey, dispatch, reconcileAgentState, restoreSubmission, editEntryId, setEdit, translate]);
+  }, [isNew, newSessionCwd, newSessionModel, session, ensureNewSession, ensureEventsConnected, promoteNewSession, waitForPromptSettlement, addNotice, releaseUnconfirmedSend, cancelEventStreamGrace, closeEvents, composerDraftKey, dispatch, reconcileAgentState, restoreSubmission, editEntryId, setEdit, translate, clearFollowupSuggestion]);
 
   const executeBash = useCallback(async (command: string, excludeFromContext: boolean) => {
     if (bashRunningRef.current) return;
@@ -3180,6 +3226,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       addNotice({ type: "error", message: "No active session for the queued message" });
       return;
     }
+    clearFollowupSuggestion();
     const piImages = images?.map((img) => ({ type: "image" as const, data: img.data, mimeType: img.mimeType }));
     try {
       await sendAgentCommand(sid, {
@@ -3203,7 +3250,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       if (isPromptRejectedError(e)) addNotice({ type: "error", message: e.message });
       else addUnconfirmedSendNotice();
     }
-  }, [addNotice, addUnconfirmedSendNotice, composerDraftKey, editEntryId, restoreSubmission]);
+  }, [addNotice, addUnconfirmedSendNotice, composerDraftKey, clearFollowupSuggestion, editEntryId, restoreSubmission]);
 
   const handleSteer = useCallback(async (message: string, images?: AttachedImage[]) => {
     await sendStreamingPrompt(message, "steer", images);
@@ -3778,6 +3825,8 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     savedDefaultThinkingLevel,
     agentPhase,
     isNew,
+    followupSuggestion,
+    clearFollowupSuggestion,
     editEntryId,
     promptAnchorActive,
     showScrollToBottom,

@@ -28,6 +28,7 @@ function setup() {
     setLiveTotalActiveMs: (value) => activeWrites.push({ sessionId: value.sessionId, value: value.value }), agentStatusUrl,
     fetch: (url) => { const request = Promise.withResolvers(); requests.push({ ...request, url }); return request.promise; },
     syncLiveModel() {}, setIsCompacting() {}, setAutoCompactionEnabled() {}, setQueuedMessages() {},
+    clearFollowupSuggestion() {}, requestFollowupSuggestion() {},
     normalizeQueuedMessages: (value) => value, finishPromptWithoutStream: () => { throw new Error("busy run settled"); },
   });
   context.applyLiveUsage = callback("applyLiveUsage").runInContext(context);
@@ -138,6 +139,7 @@ test("each event stream connection reads usage, since connecting resumes an idle
       sessionIdRef: { current: sid }, sdkAgentActiveRef: { current: false }, agentRunningRef: { current: false },
       dispatch() {}, cancelEventStreamGrace() {}, setAgentRunning() {}, setAgentPhase() {},
       firstTokenStartedAtRef: { current: null }, setFirstTokenStartedAt() {},
+      clearFollowupSuggestion() {}, requestFollowupSuggestion() {},
       dispatch() {}, cancelEventStreamGrace() {}, setAgentRunning() {}, setAgentPhase() {}, setToolClocks() {}, endedToolClocks: (clocks) => clocks, NO_TOOL_CLOCKS: new Map(),
       refreshContextUsage: (id) => reads.push(id),
     });

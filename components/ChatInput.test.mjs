@@ -110,6 +110,8 @@ test("follow-up shortcuts preserve newline, IME, mobile and completion behavior"
       isMobile: false, isStreaming: true, enterSendMode: "enter",
       isComposingRef: { current: false }, lastCompositionEndAtRef: { current: 0 },
       extensionUiOpen: false,
+      followupSuggestion: null,
+      onFollowupSuggestionDismiss() {},
       historyMenuOpen: false, inputHistory: ["previous"], historyActiveIndex: 0,
       slashMenuOpen: false, slashQuery: null, displayedSlashCommands: [{}], slashActiveIndex: 0,
       atMenuOpen: false, atQuery: null, atMatches: [{}], atActiveIndex: 0,
@@ -303,6 +305,8 @@ test("file mention arrows wrap around the match list", () => {
       isMobile: false, isStreaming: false, enterSendMode: "enter",
       isComposingRef: { current: false }, lastCompositionEndAtRef: { current: 0 },
       extensionUiOpen: false,
+      followupSuggestion: null,
+      onFollowupSuggestionDismiss() {},
       historyMenuOpen: false, inputHistory: [], historyActiveIndex: 0,
       slashMenuOpen: false, slashQuery: null, displayedSlashCommands: [], slashActiveIndex: 0,
       atMenuOpen: true, atQuery: {}, atMatches: Array.from({ length }, () => ({})), atActiveIndex,
@@ -810,6 +814,8 @@ test("Enter on the palette's /side only completes it; the composers sends it on 
       lastCompositionEndAtRef: { current: 0 },
       COMPOSITION_END_ENTER_GRACE_MS: 500,
       extensionUiOpen: false,
+      followupSuggestion: null,
+      onFollowupSuggestionDismiss() {},
       historyMenuOpen: false,
       inputHistory: [],
       historyActiveIndex: 0,
@@ -849,6 +855,88 @@ test("Enter on the palette's /side only completes it; the composers sends it on 
   // bare /side opens an empty side chat and /side <prompt> sends that prompt.
   assert.deepEqual(run("/side ", { slashMenuOpen: false, slashQuery: null }), { completed: [], sent: 1, prevented: 1 });
   assert.deepEqual(run("/side why did this test fail?", { slashMenuOpen: false, slashQuery: null }), { completed: [], sent: 1, prevented: 1 });
+});
+
+test("Tab or → takes a finished turn's follow-up suggestion, and nothing else does", () => {
+  const suggestion = "Run the sidebar tests.";
+  const run = (key, { value = "", ...overrides } = {}) => {
+    const calls = { accepted: null, dismissed: 0, prevented: 0 };
+    const ta = {
+      value,
+      style: {},
+      scrollTop: 0,
+      scrollHeight: 20,
+      clientHeight: 20,
+      selectionEnd: value.length,
+      focus() {},
+      setSelectionRange() {},
+    };
+    const handleKeyDown = chatInputCallback("handleKeyDown", {
+      isMobile: false,
+      enterSendMode: "enter",
+      isStreaming: false,
+      isComposingRef: { current: false },
+      lastCompositionEndAtRef: { current: 0 },
+      COMPOSITION_END_ENTER_GRACE_MS: 500,
+      extensionUiOpen: false,
+      followupSuggestion: suggestion,
+      onFollowupSuggestionDismiss() { calls.dismissed += 1; },
+      historyMenuOpen: false,
+      inputHistory: [],
+      historyActiveIndex: 0,
+      slashMenuOpen: false,
+      slashQuery: null,
+      displayedSlashCommands: [],
+      slashActiveIndex: 0,
+      applySlashCommand() {},
+      setSlashMenuOpen() {},
+      setSlashActiveIndex() {},
+      getNextSlashIndex: () => 0,
+      atMenuOpen: false,
+      atQuery: null,
+      atMatches: [],
+      atActiveIndex: 0,
+      applyAtCompletion() {},
+      value,
+      submitsSlashCommandOnEnter,
+      handleSend() { calls.sent = true; },
+      sendQueued() {},
+      setValue(next) { calls.accepted = next; },
+      updateAtQuery() {},
+      autoGrowTextarea() {},
+      scrollTextareaCaretIntoView() {},
+      // Typed text: Tab falls through to the list nesting, which finds no list here.
+      getMarkdownListIndentEdit: () => null,
+      textareaRef: { current: ta },
+      requestAnimationFrame: (callback) => callback(),
+      ...overrides,
+    });
+    handleKeyDown({
+      key,
+      shiftKey: false,
+      ctrlKey: false,
+      metaKey: false,
+      altKey: false,
+      currentTarget: ta,
+      preventDefault() { calls.prevented += 1; },
+      nativeEvent: { isComposing: false, keyCode: key === "Tab" ? 9 : 39 },
+    });
+    return calls;
+  };
+
+  // Tab and → both fill the box, put the caret at the end and drop the guess.
+  for (const key of ["Tab", "ArrowRight"]) {
+    const calls = run(key);
+    assert.equal(calls.accepted, suggestion, key);
+    assert.equal(calls.dismissed, 1, key);
+    assert.equal(calls.prevented, 1, key);
+  }
+  // Only an empty box shows one: typed text keeps its own keys (Tab nests lists).
+  assert.equal(run("Tab", { value: "half typed" }).accepted, null);
+  // The menus own their keys: an open history list is not overridden.
+  assert.equal(run("ArrowRight", { historyMenuOpen: true }).accepted, null);
+  // Other keys are the editor's.
+  assert.equal(run("ArrowDown").accepted, null);
 });
 
 function chatInputCallback(name, context) {

@@ -98,6 +98,12 @@ interface Props {
   onSetDefaultThinkingLevel?: (level: "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max") => void;
   retryInfo?: { attempt: number; maxAttempts: number; errorMessage?: string } | null;
   queuedMessages?: QueuedMessages | null;
+  /**
+   * What the user is likely to type next (Settings › General › Chat › Follow-up
+   * suggestions): shown as the empty box's placeholder, Tab or → fills it in.
+   */
+  followupSuggestion?: string | null;
+  onFollowupSuggestionDismiss?: () => void;
   inputHistory?: string[];
   onRecallQueue?: () => void;
   slashCommands?: SlashCommandInfo[];
@@ -768,6 +774,7 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
   onSend, onAbort, onSteer, onSideChat, onFollowUp, isStreaming, model, isAutoModelSelection, modelNames, modelList, modelError, missingCwd, onForkMissingCwd, modelScopeWarnings, allModelList, onLoadAllModels, onModelChange, modelSwitching,
   defaultModel, onSetDefaultModel,
   onCompact, onAbortCompaction, isCompacting, compactError, onDismissCompactError, compactResult, toolPreset, onToolPresetChange,
+  followupSuggestion, onFollowupSuggestionDismiss,
   thinkingLevel, isAutoThinkingSelection = false, onThinkingLevelChange, availableThinkingLevels, thinkingLevelMap,
   savedDefaultThinkingLevel, onSetDefaultThinkingLevel,
   retryInfo, queuedMessages, inputHistory = [], onRecallQueue,
@@ -1578,6 +1585,35 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
         return;
       }
 
+      // Tab or → fills in the follow-up suggestion a finished turn left in the
+      // empty box (Settings › General › Chat). Nothing else can be showing: the
+      // menus own their keys below, and the list nesting needs typed text.
+      if (
+        followupSuggestion
+        && !isComposing
+        && !extensionUiOpen
+        && !historyMenuOpen
+        && !slashMenuOpen
+        && !atMenuOpen
+        && value.length === 0
+        && (e.key === "Tab" || e.key === "ArrowRight")
+        && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey
+      ) {
+        e.preventDefault();
+        const ta = e.currentTarget;
+        ta.value = followupSuggestion;
+        setValue(followupSuggestion);
+        updateAtQuery(followupSuggestion, followupSuggestion.length);
+        requestAnimationFrame(() => {
+          ta.focus();
+          ta.setSelectionRange(followupSuggestion.length, followupSuggestion.length);
+          autoGrowTextarea(ta);
+          scrollTextareaCaretIntoView(ta);
+        });
+        onFollowupSuggestionDismiss?.();
+        return;
+      }
+
       if (historyMenuOpen && !extensionUiOpen && !isComposing) {
         if (e.key === "ArrowDown") {
           e.preventDefault();
@@ -1715,7 +1751,7 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
         }
       }
     },
-    [isMobile, enterSendMode, isStreaming, onSteer, onFollowUp, onAbort, extensionUiOpen, slashMenuOpen, slashQuery, displayedSlashCommands, slashActiveIndex, applySlashCommand, sendQueued, handleSend, getNextSlashIndex, atMenuOpen, atQuery, atMatches, atActiveIndex, applyAtCompletion, historyMenuOpen, inputHistory, historyActiveIndex, applyHistoryInput, value]
+    [isMobile, enterSendMode, isStreaming, onSteer, onFollowUp, onAbort, extensionUiOpen, slashMenuOpen, slashQuery, displayedSlashCommands, slashActiveIndex, applySlashCommand, sendQueued, handleSend, getNextSlashIndex, atMenuOpen, atQuery, atMatches, atActiveIndex, applyAtCompletion, historyMenuOpen, inputHistory, historyActiveIndex, applyHistoryInput, value, followupSuggestion, onFollowupSuggestionDismiss, updateAtQuery]
   );
 
   const handleInput = useCallback(() => {
@@ -1723,7 +1759,9 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
     const ta = textareaRef.current;
     if (!ta) return;
     autoGrowTextarea(ta);
-  }, []);
+    // Typed over the guess: it stops standing in for the hint.
+    if (ta.value.length > 0 && followupSuggestion) onFollowupSuggestionDismiss?.();
+  }, [followupSuggestion, onFollowupSuggestionDismiss]);
 
   const handlePaste = useCallback((e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const items = Array.from(e.clipboardData?.items ?? []);
@@ -2532,7 +2570,9 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
                 : isStreaming && (onSteer || onFollowUp)
                 ? t("chat.steerPlaceholder")
                 : isStreaming ? t("chat.agentPlaceholder")
-                : t("chat.messagePlaceholder")
+                // A finished turn's guess stands in for the hint (Settings ›
+                // General › Chat › Follow-up suggestions), Tab or → fills it in.
+                : followupSuggestion ?? t("chat.messagePlaceholder")
             }
             rows={1}
             style={{

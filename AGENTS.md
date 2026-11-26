@@ -62,6 +62,7 @@ app/api/
   agent/new/route.ts               POST { cwd, type: prompt|ensure_session (start only), message?, toolNames?, provider?, modelId?, thinkingLevel? }
   agent/[id]/route.ts              GET state (?systemPrompt=0: without the prompt) | POST any command
   agent/[id]/events/route.ts       GET SSE stream
+  agent/[id]/suggestion/route.ts   POST what the user is likely to type next (Follow-up suggestions); a held session only, null when there is nothing to guess
   agent/[id]/lease/route.ts        POST reset the selected session's idle timer (with or without its stream; never starts one); reply: running, awaitingInput, subagentsActive
   agent/running/route.ts           GET running + awaiting-input session ids, sidebar pins/archive revision, the server's clock
   agent/debug/route.ts             GET ?session= the Debug panel's read-only snapshot: wrappers, streams, subagents, MCP, terminals, file watches
@@ -137,6 +138,7 @@ lib/
   project-filter.ts         the sidebar's project filter: the per-browser choice (pi-web:project-filter) and filterRowsByProject(), the tree's rows narrowed to the picked project
   sidebar-prefs.ts          per-browser sidebar tab, group expand choices, archive folds, pinned-section collapse, files-section fold, changed files as list or tree, folders found outside git
   sidebar-actions.ts        session row menu entries, a project group's name entries and rename request, fork refusal messages, delete-all requests
+  followup-suggestion.ts    Settings › General › Chat's next-message guess: transcript tail, one-shot model request, and the filter that keeps model text out of the composer
   steer-prompt.ts           client-safe: a steer's text goes out under "BTW:\n" (steerPromptText()) and text going back into the composer loses it (stripSteerPrefix()); commands and follow-ups unchanged
   session-links.ts          same-instance links: a session's (?session=<id>), a fresh composer's (?cwd=<dir>); the plain-click rule the sidebar keeps in the page
   new-session-context.ts    client-safe: what the project/worktree pickers show (project, worktrees, project list), lag-safe contextForCwd, the directory a group's + and Open in new tab use

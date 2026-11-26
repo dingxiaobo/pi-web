@@ -21,16 +21,19 @@ export interface PiWebSettings {
   /** Selecting text in a reply offers to quote it into the composer. */
   quoteSelection: boolean;
   enterSendMode: EnterSendMode;
+  /** After a finished turn, ask the model what the user is likely to type next and show it in the empty composer. */
+  followupSuggestion: boolean;
 }
 
 export const DEFAULT_PI_WEB_SETTINGS: Readonly<PiWebSettings> = Object.freeze({
   thinkingExpandedDefault: false,
   quoteSelection: false,
   enterSendMode: "enter",
+  followupSuggestion: false,
 });
 
 export type PiWebSettingsKey = keyof PiWebSettings;
-export const PI_WEB_SETTINGS_KEYS: readonly PiWebSettingsKey[] = ["thinkingExpandedDefault", "quoteSelection", "enterSendMode"];
+export const PI_WEB_SETTINGS_KEYS: readonly PiWebSettingsKey[] = ["thinkingExpandedDefault", "quoteSelection", "enterSendMode", "followupSuggestion"];
 
 export type PiWebSettingsPatch = Partial<PiWebSettings>;
 
@@ -63,6 +66,7 @@ export function normalizePiWebSettings(raw: unknown): PiWebSettings | null {
   if (typeof raw.thinkingExpandedDefault === "boolean") settings.thinkingExpandedDefault = raw.thinkingExpandedDefault;
   if (typeof raw.quoteSelection === "boolean") settings.quoteSelection = raw.quoteSelection;
   if (isEnterSendMode(raw.enterSendMode)) settings.enterSendMode = raw.enterSendMode;
+  if (typeof raw.followupSuggestion === "boolean") settings.followupSuggestion = raw.followupSuggestion;
   return settings;
 }
 
@@ -90,8 +94,13 @@ export function parsePiWebSettingsRequest(body: unknown): ParsedPiWebSettingsReq
     patch.enterSendMode = body.enterSendMode;
     count++;
   }
+  if (hasOwn(body, "followupSuggestion")) {
+    if (typeof body.followupSuggestion !== "boolean") return { ok: false, error: "followupSuggestion must be a boolean" };
+    patch.followupSuggestion = body.followupSuggestion;
+    count++;
+  }
   if (count === 0) {
-    return { ok: false, error: "Send at least one of thinkingExpandedDefault, quoteSelection or enterSendMode" };
+    return { ok: false, error: "Send at least one of thinkingExpandedDefault, quoteSelection, enterSendMode or followupSuggestion" };
   }
   return { ok: true, patch };
 }
@@ -102,10 +111,12 @@ export function applyPiWebSettingsPatch(state: PiWebSettings, patch: PiWebSettin
     thinkingExpandedDefault: patch.thinkingExpandedDefault ?? state.thinkingExpandedDefault,
     quoteSelection: patch.quoteSelection ?? state.quoteSelection,
     enterSendMode: patch.enterSendMode ?? state.enterSendMode,
+    followupSuggestion: patch.followupSuggestion ?? state.followupSuggestion,
   };
   const changed = settings.thinkingExpandedDefault !== state.thinkingExpandedDefault
     || settings.quoteSelection !== state.quoteSelection
-    || settings.enterSendMode !== state.enterSendMode;
+    || settings.enterSendMode !== state.enterSendMode
+    || settings.followupSuggestion !== state.followupSuggestion;
   return { settings, changed };
 }
 
@@ -123,6 +134,9 @@ export function piWebSettingsDocument(
   }
   if (settings.enterSendMode !== DEFAULT_PI_WEB_SETTINGS.enterSendMode) {
     document.enterSendMode = settings.enterSendMode;
+  }
+  if (settings.followupSuggestion !== DEFAULT_PI_WEB_SETTINGS.followupSuggestion) {
+    document.followupSuggestion = settings.followupSuggestion;
   }
   return { ...document, ...extras };
 }

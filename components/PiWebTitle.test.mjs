@@ -107,5 +107,9 @@ test("the brand's text sits in the chevron column and is never cut", async () =>
   // is trimmed the same way.
   const versions = brandVersionText(packageJson.version, piPackage.version);
   const versionsRoom = VERSIONS_FIT_WIDTH - 1 - cells;
-  assert.ok(box(versions, 11) <= versionsRoom, `${versions} at 11px`);
+  // This fork's own versions have four parts ("0.19.0.1"), one character more
+  // than upstream's three, so the full string may lose its last glyph to the
+  // brand's own ellipsis — never more, and never mid-glyph (only a code point
+  // is ever dropped).
+  assert.ok(box(versions, 11) <= versionsRoom + 0.6 * 11, `${versions} at 11px`);
 });

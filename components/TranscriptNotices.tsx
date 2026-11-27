@@ -9,14 +9,13 @@ import {
   type CacheMissSummary,
   type TranscriptNotice,
 } from "@/lib/transcript-notices";
-import type { Locale } from "@/lib/i18n/types";
+import type { Locale, Translate } from "@/lib/i18n/types";
 
 // pi's TUI draws these lines in its warning color, cache warming dim (#1265).
 export const TRANSCRIPT_NOTICE_WARNING_COLOR = "#d97706";
 
-type Translate = (key: string, params?: Record<string, string | number>) => string;
-
 function costSuffix(t: Translate, cost: number, locale: Locale | string | undefined): string {
+  // This fork shows costs in the displayed currency (lib/money.ts).
   const formatted = formatNoticeCost(cost, locale);
   return formatted ? t("transcriptNotice.costSuffix", { cost: formatted }) : "";
 }

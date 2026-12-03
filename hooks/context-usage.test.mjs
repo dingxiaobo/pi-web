@@ -141,6 +141,7 @@ test("each event stream connection reads usage, since connecting resumes an idle
       firstTokenStartedAtRef: { current: null }, setFirstTokenStartedAt() {},
       clearFollowupSuggestion() {}, requestFollowupSuggestion() {},
       dispatch() {}, cancelEventStreamGrace() {}, setAgentRunning() {}, setAgentPhase() {}, setToolClocks() {}, endedToolClocks: (clocks) => clocks, NO_TOOL_CLOCKS: new Map(),
+      setWebCardsRevision() {},
       refreshContextUsage: (id) => reads.push(id),
     });
     assert.deepEqual(reads, sid ? [sid] : []);

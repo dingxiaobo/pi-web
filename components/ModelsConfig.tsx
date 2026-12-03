@@ -1,11 +1,13 @@
 "use client";
 
+import type { MessageKey } from "@/lib/i18n/types";
 import { LLAMA_CPP_PROVIDER_ID } from "@/lib/provider-listing";
-import { useState, useEffect, useCallback, useId, useRef, type ButtonHTMLAttributes, type DragEvent } from "react";
+import { useState, useEffect, useCallback, useId, useMemo, useRef, type ButtonHTMLAttributes, type DragEvent } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import type { ModelCatalogPreset, ModelCatalogRecommendation } from "@/lib/model-catalog";
 import type { DiscoveredModel } from "@/lib/model-discovery";
 import { ContextWindowError, normalizeContextWindowOverrides, withContextWindowOverride } from "@/lib/model-context";
+import { sameModelsConfigDraft } from "@/lib/settings-draft";
 import { checkProviderEntries, ProviderEntryError, type ProviderEntryProblem } from "@/lib/model-provider-check";
 import { checkImageMaxBytes, DEFAULT_IMAGE_MAX_BYTES, formatImageBytes, ImageMaxBytesError, imageMaxBytes, parseImageMaxBytes, withImageMaxBytes } from "@/lib/model-image-limits";
 import type { ModelContextSettings } from "./ModelContextWindow";
@@ -44,6 +46,7 @@ import {
   type ModelCostKey,
   type ModelOrderChange,
 } from "./models-config-helpers";
+import { EyeIcon, EyeOffIcon } from "./PasswordIcons";
 import {
   ConfigButton,
   ConfigDetail,
@@ -212,7 +215,7 @@ function isOverridesOnly(entry: ProviderEntry): boolean {
 
 const API_OPTIONS = ["openai-completions", "openai-responses", "anthropic-messages", "google-generative-ai"] as const;
 
-const PROVIDER_ENTRY_MESSAGES: Record<ProviderEntryProblem, string> = {
+const PROVIDER_ENTRY_MESSAGES: Record<ProviderEntryProblem, MessageKey> = {
   empty: "models.providerIncomplete",
   baseUrl: "models.providerNeedsBaseUrl",
 };
@@ -299,19 +302,7 @@ function SecretTextInput({
           justifyContent: "center",
         }}
       >
-        {visible ? (
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M17.94 17.94A10.94 10.94 0 0 1 12 20C7 20 2.73 16.89 1 12a18.45 18.45 0 0 1 5.06-6.94" />
-            <path d="M9.9 4.24A10.94 10.94 0 0 1 12 4c5 0 9.27 3.11 11 8a18.5 18.5 0 0 1-2.16 3.19" />
-            <path d="M14.12 14.12A3 3 0 0 1 9.88 9.88" />
-            <path d="M1 1l22 22" />
-          </svg>
-        ) : (
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12Z" />
-            <circle cx="12" cy="12" r="3" />
-          </svg>
-        )}
+        {visible ? <EyeOffIcon size={15} /> : <EyeIcon size={15} />}
       </button>
     </div>
   );
@@ -1849,7 +1840,6 @@ function AddProviderPicker({
     cursor: "pointer",
     minWidth: 0,
     textAlign: "left",
-    transition: "border-color 0.12s, background 0.12s",
     width: "100%",
   };
 
@@ -1857,6 +1847,7 @@ function AddProviderPicker({
 
   return (
     <div
+      className="motion-open-backdrop"
       style={{ position: "fixed", inset: 0, zIndex: 1100, background: "rgba(0,0,0,0.4)", display: "flex", alignItems: "center", justifyContent: "center" }}
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
       onKeyDown={(e) => {
@@ -1866,7 +1857,7 @@ function AddProviderPicker({
         onClose();
       }}
     >
-      <div style={{ width: 820, maxWidth: "calc(100vw - 32px)", maxHeight: "min(72vh, calc(100vh - 32px))", background: "var(--bg)", border: "1px solid var(--border)", borderRadius: 10, display: "flex", flexDirection: "column", boxShadow: "0 8px 32px rgba(0,0,0,0.22)", overflow: "hidden" }}>
+      <div className="motion-open-dialog" style={{ width: 820, maxWidth: "calc(100vw - 32px)", maxHeight: "min(72vh, calc(100vh - 32px))", background: "var(--bg)", border: "1px solid var(--border)", borderRadius: 10, display: "flex", flexDirection: "column", boxShadow: "0 8px 32px rgba(0,0,0,0.22)", overflow: "hidden" }}>
         {/* Search */}
         <div style={{ padding: "10px 14px", borderBottom: "1px solid var(--border)", flexShrink: 0, display: "flex", alignItems: "center", gap: 8 }}>
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: "var(--text-dim)", flexShrink: 0 }}>
@@ -1957,8 +1948,10 @@ function AddProviderPicker({
 
 // ── Main component ────────────────────────────────────────────────────────────
 
-export function ModelsConfig({ onClose, embedded = false, cwd = null }: {
+export function ModelsConfig({ onClose, embedded = false, cwd = null, onDirtyChange }: {
   onClose: () => void; embedded?: boolean; cwd?: string | null;
+  /** Reports whether closing Settings would discard a models.json draft. */
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const { t } = useI18n();
   const { openDetail, closeDetail } = useConfigDetailNavigation();
@@ -1966,6 +1959,8 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null }: {
   // apply immediately instead of waiting for this panel's Save button.
   const enabledModels = useEnabledModels(cwd);
   const [config, setConfig] = useState<ModelsJson>({ providers: {} });
+  /** models.json as last loaded or saved; the draft is dirty once it differs. */
+  const [savedConfig, setSavedConfig] = useState<ModelsJson | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -2031,6 +2026,7 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null }: {
       .then((d) => {
         const normalized = d.providers ? d : { ...d, providers: {} };
         setConfig(normalized);
+        setSavedConfig(normalized);
         savedProvidersRef.current = new Set(Object.keys(normalized.providers ?? {}));
         savedModelIdsRef.current = savedModelIds(normalized);
         setSavedNames(savedProviderNames(normalized));
@@ -2049,6 +2045,20 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null }: {
   useEffect(() => {
     if (selection) setLastSettingsSelection("models", JSON.stringify(selection));
   }, [selection]);
+
+  // A provider name typed but not applied is part of the draft, as Save writes it.
+  const pendingProviderName = providerNameDraft?.name.trim() ?? "";
+  const dirty = useMemo(() => {
+    if (loading || loadError || !savedConfig) return false;
+    if (providerNameDraft && config.providers?.[providerNameDraft.provider]
+      && pendingProviderName && pendingProviderName !== providerNameDraft.provider) return true;
+    return !sameModelsConfigDraft(config, savedConfig);
+  }, [config, loadError, loading, pendingProviderName, providerNameDraft, savedConfig]);
+
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+    return () => onDirtyChange?.(false);
+  }, [dirty, onDirtyChange]);
 
   // A provider switch, or any other row opening its detail, leaves selection mode.
   useEffect(() => {
@@ -2363,6 +2373,7 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null }: {
       if (!res.ok || d.error) setSaveError(d.error ?? `HTTP ${res.status}`);
       else {
         setSavedOk(true);
+        setSavedConfig(draft);
         setTimeout(() => setSavedOk(false), 2000);
         // models.json just changed under the switches: providers may have been
         // renamed, models added, deleted or renamed. Re-verify the stored

@@ -1,12 +1,14 @@
 import { randomBytes, randomUUID } from "crypto";
 import { existsSync, readFileSync, statSync, writeFileSync } from "fs";
+import { dirname } from "path";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { forkSessionName, sessionDisplayTitle } from "./session-fork-name";
 import { scanSessionFileInfo } from "./session-list-scanner";
 import { readSubagentRun } from "./subagents";
 import { SIDE_SESSION_NAME } from "./session-family";
+import { writeUnflushedSession } from "./session-file-write";
 import { createSessionToolSelectionEntry, readSessionToolSelection } from "./session-tool-selection";
-import { createSideBoundaryEntry, createSideMetadataEntry, readSideRelation, sideInheritedLeafId } from "./side-session";
+import { createSideBoundaryEntry, createSideMetadataEntry, readSideRelation, sideExecutableToolNames, sideInheritedLeafId } from "./side-session";
 import type { SessionEntry } from "./types";
 
 /**
@@ -108,7 +110,10 @@ export function createSideSession(
   firstEntry.parentId = metadata.id;
   const leaf = JSON.parse(rest.at(-1) ?? first) as { id: string };
   const pin = copy.toolSelection && createSessionToolSelectionEntry(copy.toolSelection, `side-tools-${randomUUID()}`, leaf.id);
-  const boundary = createSideBoundaryEntry(`side-boundary-${randomUUID()}`, pin?.id ?? leaf.id);
+  // The tools the side chat may run, so the boundary message names them
+  // (its request sends the parent's full loadout instead, ADR 0007).
+  const permittedTools = sideExecutableToolNames(copy.toolSelection, copy.branchSystemMessages);
+  const boundary = createSideBoundaryEntry(`side-boundary-${randomUUID()}`, pin?.id ?? leaf.id, permittedTools);
   const added = [...(pin ? [pin] : []), boundary].map((entry) => JSON.stringify(entry));
   writeFileSync(copy.path, [header, JSON.stringify(metadata), JSON.stringify(firstEntry), ...rest, ...added].join("\n") + "\n", { encoding: "utf8" });
   return { sessionId: copy.sessionId, path: copy.path };
@@ -159,7 +164,7 @@ function copySessionBranch(
   liveLeafId: string | null | undefined,
   nameFor: (source: SessionManager) => string | undefined,
   leafFor?: (branch: readonly SessionEntry[], leafId: string) => string,
-): { sessionId: string; path: string; name: string | undefined; sourceSessionId: string; toolSelection: string[] | undefined } {
+): { sessionId: string; path: string; name: string | undefined; sourceSessionId: string; toolSelection: string[] | undefined; branchSystemMessages: ReturnType<typeof collectBranchSystemMessages> } {
   const live = liveLeafId !== undefined;
   // SessionManager.open() of a missing path silently starts an empty session.
   if (!existsSync(sourcePath)) {
@@ -167,7 +172,9 @@ function copySessionBranch(
       ? new SessionForkError("unsaved", "This session has not been saved yet. Send a message before forking it.")
       : new SessionForkError("not_found", "Session not found");
   }
-  const manager = SessionManager.open(sourcePath);
+  // The copy goes beside the source, where its family is. Since pi 1.8, open()
+  // without a session directory files new sessions under the cwd's default one.
+  const manager = SessionManager.open(sourcePath, dirname(sourcePath));
   const leafId = live ? liveLeafId : manager.getLeafId();
   if (!leafId) throw new SessionForkError("empty", "Nothing to fork: the session has no messages");
   // The wrapper's leaf is an entry not written yet.
@@ -198,6 +205,7 @@ function copySessionBranch(
   const name = nameFor(manager);
   const sourceSessionId = manager.getSessionId();
   const toolSelection = readSessionToolSelection(manager.getEntries() as unknown as SessionEntry[]);
+  const branchSystemMessages = collectBranchSystemMessages(branch);
   const path = manager.createBranchedSession(cutLeafId);
   // Appended to the copy's file; a shell-only copy keeps it in memory until
   // it is written below.
@@ -205,12 +213,13 @@ function copySessionBranch(
   if (path && !existsSync(path)) {
     // pi writes the copy only once it has a user or assistant message; a
     // shell-only branch (pi-web keeps those sessions) is written here.
-    const header = manager.getHeader();
-    if (header) {
-      const content = [header, ...manager.getEntries()].map((entry) => JSON.stringify(entry)).join("\n") + "\n";
-      writeFileSync(path, content, { encoding: "utf8", flag: "wx" });
-    }
+    writeUnflushedSession(manager, path);
   }
   if (!path || !existsSync(path)) throw new Error("Failed to fork the session");
-  return { sessionId: manager.getSessionId(), path, name, sourceSessionId, toolSelection };
+  return { sessionId: manager.getSessionId(), path, name, sourceSessionId, toolSelection, branchSystemMessages };
+}
+
+/** The branch's system messages: they carry the prompt and the tool loadout. */
+function collectBranchSystemMessages(branch: ReturnType<SessionManager["getBranch"]>) {
+  return branch.flatMap((entry) => (entry.type === "message" && entry.message.role === "system" ? [entry.message] : []));
 }

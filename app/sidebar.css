@@ -198,6 +198,21 @@
   background: var(--bg-hover);
 }
 
+/* The rows take the app's hover motion (globals.css, Motion): a fill shows
+   at once and fades once the pointer leaves or the row is no longer the
+   selected one. */
+.session-tree-session,
+.session-tree-group,
+.file-tree-row {
+  transition: background-color var(--motion-hover-out) ease-out;
+}
+
+.session-tree-session:hover,
+.session-tree-group:hover,
+.file-tree-row:hover {
+  transition-duration: 0s;
+}
+
 .session-tree-session.is-selected {
   background: var(--bg-selected);
 }
@@ -1045,7 +1060,6 @@ a.session-tree-main {
   font-size: 12px;
   white-space: nowrap;
   cursor: pointer;
-  transition: background 0.12s, color 0.12s;
 }
 
 .sidebar-tab,
@@ -1608,7 +1622,6 @@ a.session-tree-main {
   background: transparent;
   color: var(--text-dim);
   cursor: pointer;
-  transition: color 0.12s, background 0.12s;
 }
 
 .sidebar-tool-button:not(:disabled):hover {

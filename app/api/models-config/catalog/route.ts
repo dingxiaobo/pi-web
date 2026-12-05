@@ -31,7 +31,7 @@ async function loadCatalogRaw(): Promise<unknown> {
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
     if (!response.ok) throw new Error(`models.dev returned HTTP ${response.status}`);
-    return await response.json();
+    return response.json() as Promise<unknown>;
   }
 }
 

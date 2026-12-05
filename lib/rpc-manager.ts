@@ -29,6 +29,7 @@ import {
 import {
   listSubagentProfiles,
   hasSubagentResourceSnapshot,
+  readSubagentParentSessionId,
   readSubagentRun,
   readSubagentSessionResources,
   settleOrphanedSubagentStatus,
@@ -71,6 +72,7 @@ import {
   type RpcSessionStartOptions,
 } from "./agent-session-wrapper";
 import { readSessionLifecycles, recordSessionStart } from "./rpc-session-lifecycle";
+import { refusal } from "./errors";
 
 // The wrapper is in lib/agent-session-wrapper.ts; its public names stay importable from here.
 export { AgentSessionWrapper, MCP_WAIT_STOPPED_MESSAGE, SESSION_IDLE_TIMEOUT_MS, resolveActiveToolNames, resolveSessionIdleTimeoutMs, resolveSessionShutdownDeadlineMs } from "./agent-session-wrapper";
@@ -141,8 +143,10 @@ const SUBAGENT_CONTROLLER = createSubagentController({
     registerRpcWrapper(wrapper);
     return wrapper;
   },
-  reopenSession: async (sessionId, sessionFile) =>
-    (await startRpcSession(sessionId, sessionFile, undefined)).session,
+  reopenSession: async (sessionId, sessionFile, options) =>
+    (await startRpcSession(sessionId, sessionFile, undefined, {
+      ...(options?.parentModelRuntime ? { parentModelRuntime: options.parentModelRuntime } : {}),
+    })).session,
   resolveSessionPath,
   invalidateSessionList: invalidateSessionListCache,
   isBuiltInSubagentsEnabled,
@@ -316,7 +320,7 @@ export async function setRpcSessionTools(
   const existing = getRpcSession(sessionId);
 
   if (!existing?.isAlive()) {
-    if (!sessionFile) throw new Error("Session not found");
+    if (!sessionFile) throw refusal("Session not found", 404);
     // A wrapper still closing, or a start already under way, owns the file: wait for it and
     // apply the selection to whatever it left, or a start that opened the file first would
     // come up without the selection while this call reported success.
@@ -328,14 +332,14 @@ export async function setRpcSessionTools(
     if (!existsSync(sessionFile)) {
       invalidateSessionPathCache(sessionId);
       invalidateSessionListCache();
-      throw Object.assign(new Error("Session not found"), { status: 404 });
+      throw refusal("Session not found", 404);
     }
     const manager = SessionManager.open(sessionFile, undefined);
-    if (readSubagentSessionResources(manager.getEntries() as unknown as SessionEntry[])) {
-      throw new Error("Subagent tool selection is fixed by its profile");
+    if (readSubagentSessionResources(manager.getEntries())) {
+      throw refusal("Subagent tool selection is fixed by its profile", 409);
     }
-    if (hasSideMetadata(manager.getEntries() as unknown as SessionEntry[])) {
-      throw new Error("Side chat tools are fixed when it is forked");
+    if (hasSideMetadata(manager.getEntries())) {
+      throw refusal("Side chat tools are fixed when it is forked", 409);
     }
     if (toolNames === undefined) appendClearedSessionToolSelection(manager);
     else appendSessionToolSelection(manager, toolNames);
@@ -344,12 +348,12 @@ export async function setRpcSessionTools(
     return { session: started.session, sessionId: started.realSessionId, recreated: false };
   }
 
-  if (existing.isRunning()) throw new Error("Cannot change tools while the session is running");
-  if (readSubagentSessionResources(existing.inner.sessionManager.getEntries() as unknown as SessionEntry[])) {
-    throw new Error("Subagent tool selection is fixed by its profile");
+  if (existing.isRunning()) throw refusal("Cannot change tools while the session is running", 409);
+  if (readSubagentSessionResources(existing.inner.sessionManager.getEntries())) {
+    throw refusal("Subagent tool selection is fixed by its profile", 409);
   }
-  if (hasSideMetadata(existing.inner.sessionManager.getEntries() as unknown as SessionEntry[])) {
-    throw new Error("Side chat tools are fixed when it is forked");
+  if (hasSideMetadata(existing.inner.sessionManager.getEntries())) {
+    throw refusal("Side chat tools are fixed when it is forked", 409);
   }
 
   const hasCurrentResourcePolicy = typeof existing.isChatOnly === "function"
@@ -395,7 +399,8 @@ export async function setRpcSessionTools(
 }
 
 function runtimeMessageText(entry: SessionMessageEntry): string {
-  if (entry.message.role === "bashExecution") return "";
+  // A `!` command and the summaries pi keeps as entries of their own carry no message text.
+  if (!("content" in entry.message)) return "";
   const content = entry.message.content;
   if (typeof content === "string") return content;
   return content
@@ -444,15 +449,13 @@ export function getRpcSessionInfos(options: { includeTransient?: boolean } = {})
     const manager = session.inner?.sessionManager;
     if (!manager) continue;
     const header = manager.getHeader();
-    const entries = manager.getEntries() as unknown as Array<
-      { type: string; timestamp: string } | SessionMessageEntry
-    >;
+    const entries = manager.getEntries();
     const messages = entries.filter((entry): entry is SessionMessageEntry => entry.type === "message");
     const firstUserMessage = messages.find((entry) => entry.message.role === "user");
     const sessionFile = manager.getSessionFile() ?? session.sessionFile;
     const persisted = Boolean(sessionFile && existsSync(sessionFile));
-    const subagent = readSubagentRun(entries as unknown as SessionEntry[], header?.id ?? session.sessionId, sessionFile ?? "");
-    const side = subagent ? null : readSideRelation(entries as unknown as SessionEntry[]);
+    const subagent = readSubagentRun(entries, header?.id ?? session.sessionId, sessionFile ?? "");
+    const side = subagent ? null : readSideRelation(entries);
 
     // An ensure_session call creates an idle, empty runtime while the composer
     // loads commands. Do not leak it into history before a prompt is accepted.
@@ -663,6 +666,13 @@ export function getCompletionNotificationSuppressedRpcSessionIds(): string[] {
   return [...ids];
 }
 
+/** The model runtime of a subagent child's parent, while the parent's session is open here. */
+function openParentModelRuntime(entries: readonly SessionEntry[]): ModelRuntime | undefined {
+  const parentId = readSubagentParentSessionId(entries);
+  const parent = parentId ? getRegistry().get(parentId) : undefined;
+  return parent?.isAlive() ? parent.inner.modelRuntime as ModelRuntime : undefined;
+}
+
 /**
  * Get or create an AgentSession for the given session.
  * For new sessions (sessionFile === ""), pi generates its own id.
@@ -670,6 +680,7 @@ export function getCompletionNotificationSuppressedRpcSessionIds(): string[] {
  * thinking pin, and SDK scopedModels share one settings snapshot.
  * Pass options.toolNames to pre-configure active tools (empty = all disabled).
  */
+
 export async function startRpcSession(
   sessionId: string,
   sessionFile: string,
@@ -707,7 +718,7 @@ export async function startRpcSession(
     if (!existsSync(sessionFile)) {
       invalidateSessionPathCache(sessionId);
       invalidateSessionListCache();
-      throw Object.assign(new Error("Session not found"), { status: 404 });
+      throw refusal("Session not found", 404);
     }
     sessionManager = SessionManager.open(sessionFile, undefined);
   } else {
@@ -715,7 +726,7 @@ export async function startRpcSession(
     sessionManager = SessionManager.create(cwd, undefined);
   }
   const sessionCwd = sessionManager.getCwd();
-  const sessionEntries = sessionManager.getEntries() as unknown as SessionEntry[];
+  const sessionEntries = sessionManager.getEntries();
   const hasPersistedSubagentSnapshot = sessionFile && hasSubagentResourceSnapshot(sessionEntries);
   const subagentResources = sessionFile
     ? readSubagentSessionResources(sessionEntries)
@@ -723,6 +734,12 @@ export async function startRpcSession(
   if (hasPersistedSubagentSnapshot && !subagentResources) {
     throw new Error("Invalid subagent resource snapshot");
   }
+  // A child runs on its parent's model runtime, as at spawn (lib/subagent-runtime.ts): the
+  // parent's model may come from a provider only the parent's extensions registered. A child
+  // whose parent is not open (after a restart) builds its own, as any session does.
+  const parentModelRuntime = subagentResources
+    ? options.parentModelRuntime ?? openParentModelRuntime(sessionEntries)
+    : undefined;
   const persistedToolNames = subagentResources
     ? undefined
     : readSessionToolSelection(sessionEntries);
@@ -828,7 +845,8 @@ export async function startRpcSession(
       exactSystemPrompt: subagentExactPrompt,
     }) : undefined;
     const subagentExtensionFactories = [
-      llamaCppExtension,
+      // A shared runtime has the provider already, from the parent's own load.
+      ...(parentModelRuntime ? [] : [llamaCppExtension]),
       ...(subagentCodemode ? [subagentCodemode] : []),
       ...(subagentMcp && subagentResources
         ? [...subagentMcp.extensions, createSubagentMcpPolicyExtension(() => subagentResources)]
@@ -840,6 +858,7 @@ export async function startRpcSession(
     const services = await createAgentSessionServices({
       cwd: sessionCwd,
       agentDir,
+      ...(parentModelRuntime ? { modelRuntime: parentModelRuntime } : {}),
       settingsManager,
       resourceLoaderOptions: {
         // The web plugin host hears this bus before any extension loads (ADR 0008).
@@ -917,7 +936,7 @@ export async function startRpcSession(
     // System messages carry the prompt and tool loadout, not a conversation.
     const hasExistingMessages = branch.some((entry) => entry.type === "message" && entry.message.role !== "system");
     const savedModel = hasExistingMessages
-      ? getLatestModelChange(branch as unknown as SessionEntry[])
+      ? getLatestModelChange(branch)
       : null;
     const restoredModel = savedModel
       ? services.modelRuntime.getModel(savedModel.provider, savedModel.modelId)

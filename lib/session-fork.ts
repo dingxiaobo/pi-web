@@ -144,7 +144,7 @@ export function forkSessionIntoCwd(sourcePath: string, targetCwd: string): { ses
   if (sourceCwd && existsSync(sourceCwd)) {
     throw new SessionForkError("cwd-exists", `The session's folder still exists: ${sourceCwd}`);
   }
-  const entries = source.getEntries() as unknown as SessionEntry[];
+  const entries = source.getEntries();
   if (readSubagentRun(entries, "", sourcePath)) {
     throw new SessionForkError("subagent", "A subagent session cannot be forked");
   }
@@ -189,12 +189,12 @@ function copySessionBranch(
   if (cutLeafId !== leafId) branch = manager.getBranch(cutLeafId);
   // A copy carrying a subagent's metadata would be read as that subagent and
   // folded, out of sight, into its parent's family.
-  if (readSubagentRun(branch as unknown as SessionEntry[], "", sourcePath)) {
+  if (readSubagentRun(branch, "", sourcePath)) {
     throw new SessionForkError("subagent", "A subagent session cannot be forked");
   }
   // The same read for a side chat: forking it would leak its parent's context
   // into a visible session (ADR 0007; promote is the intended path).
-  if (readSideRelation(branch as unknown as SessionEntry[])) {
+  if (readSideRelation(branch)) {
     throw new SessionForkError("side", "A side chat cannot be forked");
   }
   if (!branch.some((entry) => entry.type === "message")) {
@@ -204,7 +204,7 @@ function copySessionBranch(
   // Read before createBranchedSession() repoints the instance to the copy.
   const name = nameFor(manager);
   const sourceSessionId = manager.getSessionId();
-  const toolSelection = readSessionToolSelection(manager.getEntries() as unknown as SessionEntry[]);
+  const toolSelection = readSessionToolSelection(manager.getEntries());
   const branchSystemMessages = collectBranchSystemMessages(branch);
   const path = manager.createBranchedSession(cutLeafId);
   // Appended to the copy's file; a shell-only copy keeps it in memory until

@@ -35,6 +35,7 @@ import { clearDraft, getDraft, holdStoredDraft, parkedNewSessionDraftKey, rekeyD
 import { getPreferredToolPreset, setPreferredToolPreset } from "@/lib/tool-preset-preference";
 import { CONFIGURED_TOOL_PRESET, getPresetFromToolNames, getToolNamesForPreset, type ToolEntry, type ToolPreset } from "@/lib/tool-presets";
 import { steerPromptText, stripSteerPrefix } from "@/lib/steer-prompt";
+import { suggestSkillText } from "@/lib/skill-suggestion";
 import { isPageAttended } from "@/lib/user-attention";
 import { getPiWebSettingsSnapshot } from "@/lib/pi-web-settings-store";
 import type { SessionStatsInfo } from "@/lib/pi-types";
@@ -1897,7 +1898,11 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         return;
       }
     }
-    const isSlashCommandPrompt = !images?.length && trimmedMessage.startsWith("/");
+    // A leading `/skill:name` is sent as a suggestion line instead of pi's XML
+    // envelope (lib/skill-suggestion.ts); the bubble and the transcript show
+    // what was sent, and a failed send still gives back what was typed.
+    const promptText = suggestSkillText(message);
+    const isSlashCommandPrompt = !images?.length && promptText.trim().startsWith("/");
 
     if (isBashCommand) {
       const isExcluded = trimmedMessage.startsWith("!!");
@@ -1920,8 +1925,8 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     const userMsg: AgentMessage = {
       role: "user",
       content: imageBlocks?.length
-        ? [...(message.trim() ? [{ type: "text" as const, text: message }] : []), ...imageBlocks]
-        : message,
+        ? [...(promptText.trim() ? [{ type: "text" as const, text: promptText }] : []), ...imageBlocks]
+        : promptText,
       timestamp: Date.now(),
     };
     // What the view holds before the bubble: its last saved entry, and the same
@@ -1982,7 +1987,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         promptRequestStarted = true;
         const queuedAck = await sendAgentCommand<{ queued?: boolean }>(sid, {
           type: "prompt",
-          message,
+          message: promptText,
           ...(piImages?.length ? { images: piImages } : {}),
         });
         if (queuedAck?.queued) dropOptimisticUserMessage();
@@ -1993,7 +1998,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         promptRequestStarted = true;
         const queuedAck = await sendAgentCommand<{ queued?: boolean }>(session.id, {
           type: "prompt",
-          message,
+          message: promptText,
           ...(piImages?.length ? { images: piImages } : {}),
         });
         if (queuedAck?.queued) dropOptimisticUserMessage();
@@ -2472,8 +2477,9 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       await sendAgentCommand(sid, {
         type: "prompt",
         // A steer reads as a remark about the run it joins (lib/steer-prompt.ts);
-        // `restore()` above still hands the draft back unprefixed.
-        message: behavior === "steer" ? steerPromptText(message) : message,
+        // `restore()` above still hands the draft back unprefixed. A leading
+        // `/skill:name` is a suggestion line either way (lib/skill-suggestion.ts).
+        message: suggestSkillText(behavior === "steer" ? steerPromptText(message) : message),
         streamingBehavior: behavior,
         ...(piImages?.length ? { images: piImages } : {}),
       });

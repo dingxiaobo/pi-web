@@ -75,6 +75,7 @@ import { getTranscriptNotices, summarizeCacheMisses, type CacheMissSummary } fro
 import type { Locale } from "@/lib/i18n/types";
 import { formatMoney } from "@/lib/money";
 import { stripSteerPrefix } from "@/lib/steer-prompt";
+import { stripSkillSuggestion } from "@/lib/skill-suggestion";
 import { cacheMissSummaryText, TRANSCRIPT_NOTICE_WARNING_COLOR, TranscriptNoticeLines } from "@/components/TranscriptNotices";
 import { findChatScrollAnchor, type ChatScrollPosition } from "@/lib/chat-scroll-position";
 import { claimDoneChime, DONE_CHIME_SAME_EVENT_MS } from "@/lib/done-chime";
@@ -479,15 +480,18 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
   }, [panel, longLivedUiFeed, onLongLivedUiFeed]);
   const extensionUiWaiting = Boolean(extensionDialog || extensionCustomUi || webCardWaits.size > 0);
   // The new session starts with the forked message in its composer, ready to send again or change.
-  // A steer's text is in the transcript under "BTW:" and comes back without it (lib/steer-prompt.ts).
+  // The transcript holds a steer under "BTW:" (lib/steer-prompt.ts) and a
+  // `/skill:name` as its suggestion line (lib/skill-suggestion.ts); both come
+  // back into the composer as they were typed, the steer's prefix first.
+  const typedText = (message: UserMessage) => stripSkillSuggestion(stripSteerPrefix(getUserMessageText(message)));
   const forkFromMessage = useCallback((entryId: string, message: UserMessage) => {
-    void handleFork(entryId, { value: stripSteerPrefix(getUserMessageText(message)), images: getUserMessageDraftImages(message) });
+    void handleFork(entryId, { value: typedText(message), images: getUserMessageDraftImages(message) });
   }, [handleFork]);
 
-  // Edit from here: the message's text in the composer, without a steer's introduction.
+  // Edit from here: the message's text in the composer, without either introduction.
   const editFromMessage = useCallback((message: UserMessage, entryId: string) => {
     const text = getUserMessageText(message);
-    const typed = stripSteerPrefix(text);
+    const typed = typedText(message);
     handleEditContent(typed === text ? message : replaceUserMessageText(message, typed), entryId);
   }, [handleEditContent]);
   // While this session's run is under way its chime may come with the phone

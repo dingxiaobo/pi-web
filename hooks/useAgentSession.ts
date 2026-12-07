@@ -35,7 +35,7 @@ import { clearDraft, getDraft, holdStoredDraft, parkedNewSessionDraftKey, rekeyD
 import { getPreferredToolPreset, setPreferredToolPreset } from "@/lib/tool-preset-preference";
 import { CONFIGURED_TOOL_PRESET, getPresetFromToolNames, getToolNamesForPreset, type ToolEntry, type ToolPreset } from "@/lib/tool-presets";
 import { steerPromptText, stripSteerPrefix } from "@/lib/steer-prompt";
-import { suggestSkillText } from "@/lib/skill-suggestion";
+import { stripSkillSuggestion, suggestSkillText } from "@/lib/skill-suggestion";
 import { isPageAttended } from "@/lib/user-attention";
 import { getPiWebSettingsSnapshot } from "@/lib/pi-web-settings-store";
 import type { SessionStatsInfo } from "@/lib/pi-types";
@@ -2121,10 +2121,11 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
 
   /** Recall's and Stop's queued texts, and the images of prompts parked behind a compaction, back in the composer. */
   const restoreRecalledPrompts = useCallback((recalled: RecalledPrompts | null | undefined) => {
-    // A steer went out under "BTW:" (lib/steer-prompt.ts) and comes back without it.
+    // A steer went out under "BTW:" (lib/steer-prompt.ts) and a `/skill:name`
+    // as a suggestion line (lib/skill-suggestion.ts); both come back as typed.
     const text = [
-      ...(recalled?.steering ?? []).map(stripSteerPrefix),
-      ...(recalled?.followUp ?? []),
+      ...(recalled?.steering ?? []).map((entry) => stripSkillSuggestion(stripSteerPrefix(entry))),
+      ...(recalled?.followUp ?? []).map(stripSkillSuggestion),
     ].join("\n\n");
     if (recalled?.images?.length) restoreSubmission(text, recalled.images, composerDraftKey);
     else if (text) opts.chatInputRef?.current?.prependText(text);

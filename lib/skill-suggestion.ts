@@ -16,7 +16,8 @@
  * newline or a tab), and an empty one (`/skill: args`) is none either.
  *
  * Only the text on the wire changes: a failed send hands the draft back as it
- * was typed.
+ * was typed, and `stripSkillSuggestion()` turns the line back into the command
+ * when a queued message is recalled into the composer.
  */
 
 const SKILL_COMMAND = "/skill:";
@@ -35,4 +36,20 @@ export function suggestSkillText(message: string): string {
   // pi trims what follows the name; the rest of the message stays the user's own.
   const args = space === -1 ? "" : message.slice(space + 1).trim();
   return `${skillSuggestionText(name)}${args}`;
+}
+
+const SUGGESTION_RE = /^> 建议使用 skill: (\S+) ?\n([\s\S]*)$/;
+
+/**
+ * A recalled message as it was typed: the suggestion line becomes the command
+ * again. Text that never had one comes back untouched, so it may be passed
+ * through blind. The trailing space is optional, since a queued text may have
+ * lost it on the way; the newline is what makes it a line, so a one-line quote
+ * of the same words is left alone.
+ */
+export function stripSkillSuggestion(text: string): string {
+  const match = text.match(SUGGESTION_RE);
+  if (!match) return text;
+  const [, name, args] = match;
+  return args ? `/skill:${name} ${args}` : `/skill:${name}`;
 }

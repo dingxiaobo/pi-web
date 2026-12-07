@@ -14,7 +14,7 @@
  * into the run) and `!…` (a shell command, which never steers anyway).
  */
 
-export const STEER_PREFIX = "BTW:\n";
+export const STEER_PREFIX = "BTW:\n\n";
 
 /** A steer's text as it goes to the model: prefixed when it is plain text. */
 export function steerPromptText(message: string): string {

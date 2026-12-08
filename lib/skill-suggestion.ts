@@ -24,7 +24,7 @@ const SKILL_COMMAND = "/skill:";
 
 /** The line the command becomes; a blank line, then the message's own text. */
 export function skillSuggestionText(name: string): string {
-  return `> 建议使用 skill: ${name} \n\n`;
+  return `> 建议 skill: ${name} \n\n`;
 }
 
 /** A message as it goes to pi: a leading `/skill:name` becomes the suggestion. */
@@ -38,7 +38,7 @@ export function suggestSkillText(message: string): string {
   return `${skillSuggestionText(name)}${args}`;
 }
 
-const SUGGESTION_RE = /^> 建议使用 skill: (\S+) ?\n\n?([\s\S]*)$/;
+const SUGGESTION_RE = /^> 建议 skill: (\S+) ?\n\n?([\s\S]*)$/;
 
 /**
  * A recalled message as it was typed: the suggestion line becomes the command

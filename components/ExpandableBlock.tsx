@@ -3,6 +3,26 @@
 import { useState, type ReactNode } from "react";
 import { useI18n } from "@/hooks/useI18n";
 
+/** The box a quoted session or an invoked skill shows in, shared by the
+ *  expandable block and the one-line reference that has no body. */
+export const EXPANDABLE_BOX_STYLE = {
+  border: "1px solid rgba(59,130,246,0.22)",
+  borderRadius: 8,
+  background: "color-mix(in srgb, var(--bg) 45%, var(--user-bg))",
+  minWidth: 0,
+  overflow: "hidden",
+} as const;
+
+/** The row holding the label, the title and the details. */
+export const EXPANDABLE_HEADER_STYLE = { display: "flex", alignItems: "center", gap: 4, minWidth: 0, padding: "5px 9px" } as const;
+
+/** The label's own type: a quoted session's or a skill's name. */
+export const EXPANDABLE_LABEL_STYLE = {
+  flexShrink: 0,
+  color: "var(--text-dim)",
+  fontSize: "calc(13px + var(--chat-font-size-offset, 0px))",
+} as const;
+
 /** A block a user message carries that the user did not type out: a quoted
  *  session (`SessionReferenceBlock`) or an invoked skill's text. One line by
  *  default — a label, a title, details after it — expanding to the body, which
@@ -22,21 +42,13 @@ export function ExpandableBlock({ label, title, details, children }: {
   const toggle = () => setExpanded((previous) => !previous);
 
   return (
-    <div
-      style={{
-        border: "1px solid rgba(59,130,246,0.22)",
-        borderRadius: 8,
-        background: "color-mix(in srgb, var(--bg) 45%, var(--user-bg))",
-        minWidth: 0,
-        overflow: "hidden",
-      }}
-    >
+    <div style={EXPANDABLE_BOX_STYLE}>
       <div
         onClick={(event) => {
           if ((event.target as Element).closest("a, button")) return;
           toggle();
         }}
-        style={{ display: "flex", alignItems: "center", gap: 4, minWidth: 0, padding: "5px 9px", cursor: "pointer" }}
+        style={{ ...EXPANDABLE_HEADER_STYLE, cursor: "pointer" }}
       >
         <button
           type="button"
@@ -47,13 +59,11 @@ export function ExpandableBlock({ label, title, details, children }: {
             display: "flex",
             alignItems: "center",
             gap: 5,
-            flexShrink: 0,
             padding: 0,
             background: "none",
             border: "none",
             cursor: "pointer",
-            color: "var(--text-dim)",
-            fontSize: "calc(13px + var(--chat-font-size-offset, 0px))",
+            ...EXPANDABLE_LABEL_STYLE,
           }}
         >
           <svg

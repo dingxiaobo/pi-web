@@ -1780,28 +1780,27 @@ export class AgentSessionWrapper {
     const releaseAdmission = await this.acquirePromptAdmission();
     try {
       // The composer's # session references (`[title](#session:uuid)`) expand
-      // here, once: the model, a parked prompt and the transcript all see the
-      // same expanded content (lib/session-reference.ts). Protected tokens
-      // (inside code or escaped) stay as text. After admission, so a prompt
-      // whose referenced file is still being read is never overtaken by one
-      // sent after it; inside the try, so a failed read releases admission.
+      // here, once, into a self-closing tag naming the session and its file
+      // (lib/session-reference.ts). Protected tokens (inside code or escaped)
+      // stay as text. After admission, so a prompt whose referenced session is
+      // still being resolved is never overtaken by one sent after it; inside the
+      // try, so a failed resolve releases admission.
       const promptMessage = await expandSessionReferences(
         command.message as string,
-        (id, maxChars) => resolveSessionReferenceForSend(
+        (id) => resolveSessionReferenceForSend(
           id,
           {
             openSessionManager,
-            // A cached path can outlive its file: opening it would quote an
+            // A cached path can outlive its file: opening it would name an
             // empty new session instead of saying the file is gone.
             resolveSessionPath: async (id) => {
               const filePath = await resolveSessionPath(id);
               return filePath && existsSync(filePath) ? filePath : null;
             },
-            // The block's tooltip reads this, so it matches the sidebar's own
+            // The tag's tooltip reads this, so it matches the sidebar's own
             // "last changed" for the same session.
             modifiedAt: async (filePath) => statSync(filePath).mtime.toISOString(),
           },
-          maxChars,
         ),
       );
       // A steer or follow-up joins the run beside a `!` command, as pi's TUI

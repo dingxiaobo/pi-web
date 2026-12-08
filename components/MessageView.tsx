@@ -28,6 +28,7 @@ import { TurnWrittenFiles } from "./TurnWrittenFiles";
 import type { WrittenFile } from "@/lib/turn-written-files";
 import type { FileLinkTarget } from "@/lib/file-links";
 import { parseSkillExpansion, skillExpansionToCommand } from "@/lib/slash-display";
+import { typedMessageText } from "@/lib/typed-message";
 import type { SubagentToolDetails } from "@/lib/subagent-extension";
 import { CODEMODE_TOOL_NAME, codemodeCalls, codemodeScript, codemodeScriptPreview, stripCodemodeHeader } from "@/lib/codemode-view";
 import { CodemodeCallList } from "./CodemodeToolView";
@@ -466,7 +467,10 @@ function UserMessageView({ message, cwd, onOpenFile, entryId, onFork, forkEntryI
 
   const time = formatTime(message.timestamp);
   const canFork = !!forkEntryId && !!onFork;
-  const copyTarget = commandText ?? content;
+  // Copy hands back what the user typed: a steer's "BTW:" and a `/skill:name`
+  // sent as its suggestion line come back as the plain text and the command
+  // (lib/typed-message.ts), as Edit from here and a New session draft do.
+  const copyTarget = commandText ?? typedMessageText(content);
   const editTarget = commandText ? replaceUserMessageText(message, commandText) : message;
 
   const imageBlocksNode = imageBlocks.length > 0 && (

@@ -91,6 +91,8 @@ New sessions and the files tab ("the files tab" here is the files section below 
 
 ## This fork: alphabetical groups, and the project and worktree filters
 
+**A filtered tree shows fifteen rows of its group, not six.** The project filter lists one project's group and nothing else, so its first rows are the whole list: `SessionSidebar` passes `groupVisibleLimit: FILTERED_GROUP_VISIBLE_LIMIT` (15) while the filter is on, and the default (`GROUP_VISIBLE_LIMIT`, 6) stays for every other tree. Everything else about the window is unchanged — the flagged running/unread/selected rows still show beyond it, and a click still reveals 20 more.
+
 **Groups are sorted by name, and there is no way to move one.** This fork dropped upstream's stored project order, its header drag (`hooks/useGroupDrag.ts`, deleted here) and the group menu's Move up/down (`adjacentProjectMove()` and the menu's `move` action went with them). A band (pinned projects, the others) shows its projects by the name its group shows, case-insensitively, the key breaking a tie; renaming a project therefore moves its group, and activity never does. `projectOrder` is still parsed, written and restored — `add-projects` and `move-project` are still accepted — so older clients, undo snapshots and other devices keep working; the tree simply does not read it, and this sidebar writes no order.
 
 The two filters narrow the tree:

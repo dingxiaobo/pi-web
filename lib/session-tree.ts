@@ -64,6 +64,13 @@ export const SIDEBAR_ROW_HEIGHTS: Record<SidebarLayout, Record<SidebarRowKind, n
   mobile: rowHeightsFor(ROW_SIZES.mobile),
 };
 export const GROUP_VISIBLE_LIMIT = 6;
+
+/**
+ * The limit a filtered tree uses: the project filter shows one project's group,
+ * with no other groups around it, so its first rows fill the list that six rows
+ * of a multi-group tree only start (lib/project-filter.ts passes it).
+ */
+export const FILTERED_GROUP_VISIBLE_LIMIT = 15;
 export const PINNED_VISIBLE_LIMIT = 8;
 /** How many more families each "show more" click reveals. */
 export const SHOW_MORE_STEP = 20;
@@ -122,6 +129,11 @@ export interface SessionTreeInput {
    * activity describe the picked project alone.
    */
   pinnedProjectKey?: string | null;
+  /**
+   * Rows a group shows before "show more", `GROUP_VISIBLE_LIMIT` when omitted:
+   * the project filter raises it, since its one group is the whole list.
+   */
+  groupVisibleLimit?: number;
   /** "projects" when omitted. */
   listMode?: SidebarListMode;
   /** The recent list's inputs: see RecentListInput. */
@@ -600,7 +612,7 @@ export function buildSessionTree(input: SessionTreeInput): SessionTreeModel {
       if (groupFamilies.length === 0) {
         rows.push({ kind: "group-empty", key: `empty:${project.key}`, project });
       } else {
-        const { visible, revealed, nextShown } = visibleFamilies(groupFamilies, GROUP_VISIBLE_LIMIT, shownMoreFor(input.moreShown, project.key), input);
+        const { visible, revealed, nextShown } = visibleFamilies(groupFamilies, input.groupVisibleLimit ?? GROUP_VISIBLE_LIMIT, shownMoreFor(input.moreShown, project.key), input);
         for (const family of visible) rows.push(sessionRow(family, "group", project, input));
         const more = moreRowState(groupFamilies.length, visible.length, revealed);
         if (more) rows.push({ kind: "group-more", key: `more:${project.key}`, projectKey: project.key, ...more, nextShown });

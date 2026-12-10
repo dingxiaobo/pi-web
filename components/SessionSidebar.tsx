@@ -17,6 +17,7 @@ import {
   buildArchiveRows,
   buildSessionTree,
   effectiveGroupExpansion,
+  FILTERED_GROUP_VISIBLE_LIMIT,
   familiesToArchive,
   familiesToDelete,
   familyIds,
@@ -1396,6 +1397,9 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
     // picked project's groups, not over every project's. Without a picked
     // project the section is empty, as the filtered tree lists no group.
     pinnedProjectKey: projectFilter === "on" ? (currentProjectKey ?? "") : null,
+    // The filtered tree shows one group and nothing else, so its first rows are
+    // the whole list: six of them read as too few (FILTERED_GROUP_VISIBLE_LIMIT).
+    groupVisibleLimit: projectFilter === "on" ? FILTERED_GROUP_VISIBLE_LIMIT : undefined,
     listMode,
     recent: recentList,
   }), [worktreeFilteredSessions, uiState, runningSessionIds, awaitingInputSessionIds, unreadSessionIds, selectedSessionId, currentProject, currentProjectKey, projectFilter, shownGroupExpansion, moreShown, pinnedCollapsed, listMode, recentList]);

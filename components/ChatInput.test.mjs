@@ -69,12 +69,19 @@ test("a phone stacks the streaming buttons under the draft instead of beside it"
   assert.equal(stacksComposerLayout(true, true, false), true);
 });
 
+// The test-only equivalent of upstream's effectiveEnterSendMode(): this fork keeps
+// the choice in pi-web-settings.json, so production never has an "unset" value, but
+// the key-action cases still cover what the device default would do.
+function effectiveEnterSendMode(stored, isMobile) {
+  return stored === "unset" ? (isMobile ? "ctrlEnter" : "enter") : stored;
+}
+
 // composerKeyAction's state from the composer's own names (the cases below were written
 // against them), with a streaming, idle-menu composer as the default.
 function keyState(overrides) {
   const old = {
     now: 1000, lastCompositionEndAtRef: { current: 0 },
-    isMobile: false, isStreaming: true, enterSendMode: "enter", extensionUiOpen: false, extensionUiWaiting: false,
+    isMobile: false, isStreaming: true, enterSendMode: "unset", extensionUiOpen: false, extensionUiWaiting: false,
     onSteer() {}, onFollowUp() {}, onAbort: undefined,
     historyMenuOpen: false, inputHistory: ["previous"], historyActiveIndex: 0,
     slashMenuOpen: false, slashQuery: null, displayedSlashCommands: [{}], slashActiveIndex: 0,
@@ -87,7 +94,7 @@ function keyState(overrides) {
   return {
     now: old.now,
     lastCompositionEndAt: old.lastCompositionEndAtRef.current,
-    isMobile: old.isMobile, enterSendMode: old.enterSendMode, isStreaming: old.isStreaming,
+    isMobile: old.isMobile, enterSendMode: effectiveEnterSendMode(old.enterSendMode, old.isMobile), isStreaming: old.isStreaming,
     extensionUiOpen: old.extensionUiOpen, extensionUiWaiting: old.extensionUiWaiting,
     canSteer: Boolean(old.onSteer), canFollowUp: Boolean(old.onFollowUp), canAbort: Boolean(old.onAbort),
     argumentCompletionOwnsEscape: () => false,
@@ -146,7 +153,20 @@ test("follow-up shortcuts preserve newline, IME, mobile and completion behavior"
     ["Ctrl+Enter mode: Enter picks from history", {}, { enterSendMode: "ctrlEnter", historyMenuOpen: true }, "history"],
     ["Ctrl+Enter mode: Enter completes an exact slash command instead of sending it", {}, { enterSendMode: "ctrlEnter", isStreaming: false, slashMenuOpen: true, slashQuery: "copy", value: "/copy", displayedSlashCommands: [{ name: "copy", source: "builtin" }] }, "slash"],
     ["Ctrl+Enter mode: Ctrl+Enter sends an exact slash command", { ctrlKey: true }, { enterSendMode: "ctrlEnter", isStreaming: false, slashMenuOpen: true, slashQuery: "copy", value: "/copy", displayedSlashCommands: [{ name: "copy", source: "builtin" }] }, "send"],
-    ["mobile ignores Ctrl+Enter mode for plain Enter", {}, { enterSendMode: "ctrlEnter", isMobile: true }, "native"],
+    ["mobile without a choice: Enter inserts a newline", {}, { isMobile: true }, "native"],
+    ["mobile without a choice: Enter leaves the file menu to the newline", {}, { isMobile: true, atMenuOpen: true, atQuery: {} }, "native"],
+    ["mobile without a choice: Ctrl+Enter picks a file", { ctrlKey: true }, { isMobile: true, atMenuOpen: true, atQuery: {} }, "file"],
+    ["mobile Ctrl+Enter mode: Enter inserts a newline", {}, { enterSendMode: "ctrlEnter", isMobile: true }, "native"],
+    // Enter sends on a phone once Send key is set to Enter there (#1993).
+    ["mobile Enter mode: Enter sends", {}, { enterSendMode: "enter", isMobile: true, isStreaming: false }, "send"],
+    ["mobile Enter mode: Enter steers", {}, { enterSendMode: "enter", isMobile: true }, "steer"],
+    ["mobile Enter mode: Alt+Enter follows up", { altKey: true }, { enterSendMode: "enter", isMobile: true }, "followup"],
+    ["mobile Enter mode: Shift+Enter inserts a newline", { shiftKey: true }, { enterSendMode: "enter", isMobile: true }, "native"],
+    ["mobile Enter mode: composition keeps its Enter", {}, { enterSendMode: "enter", isMobile: true, isComposingRef: { current: true } }, "native"],
+    ["mobile Enter mode: composition grace blocks sending", {}, { enterSendMode: "enter", isMobile: true, lastCompositionEndAtRef: { current: 950 } }, "prevented"],
+    ["mobile Enter mode: Enter picks a file", {}, { enterSendMode: "enter", isMobile: true, atMenuOpen: true, atQuery: {} }, "file"],
+    ["mobile Enter mode: Enter picks from history", {}, { enterSendMode: "enter", isMobile: true, historyMenuOpen: true }, "history"],
+    ["mobile Enter mode: Enter sends an exact slash command", {}, { enterSendMode: "enter", isMobile: true, isStreaming: false, slashMenuOpen: true, slashQuery: "copy", value: "/copy", displayedSlashCommands: [{ name: "copy", source: "builtin" }] }, "send"],
     // An extension's dialog hides the menus (#1678): Enter must not pick from one the user cannot see.
     ["an open extension dialog hides slash completion", {}, { isStreaming: false, extensionUiOpen: true, slashMenuOpen: true, slashQuery: "help" }, "send"],
     ["an open extension dialog hides file completion", {}, { isStreaming: false, extensionUiOpen: true, atMenuOpen: true, atQuery: {} }, "send"],
